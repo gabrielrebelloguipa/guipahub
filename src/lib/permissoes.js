@@ -100,6 +100,8 @@ const vazio = () => ({
      banco (10-responsaveis.sql), editável em Configurações. */
   responsaveis: [],
   drive: { raizId: "", raizNome: "" },
+  /* Label de cada mídia da Central: { "d:<id do Drive>" | "s:<id>": "template" }. */
+  labelsCentral: {},
   carregando: temSupabase(),
   erro: "",
 });
@@ -205,6 +207,7 @@ export async function carregar(meuEmail) {
       permissoesPadrao: porChave.permissoes_padrao || PERMISSOES_PADRAO_INICIAL,
       responsaveis: lerResponsaveis(porChave.responsaveis),
       drive: { ...vazio().drive, ...(porChave.drive || {}) },
+      labelsCentral: porChave.central_labels || {},
       carregando: false,
       erro: "",
     });
@@ -331,4 +334,19 @@ export function salvarAbasPadrao(abas, quem) {
 
 export function salvarDrive(drive, quem) {
   return gravarConfig("drive", drive, quem);
+}
+
+/* Upsert, e não update: a chave nasce no primeiro label. Escrever em
+   config_app é de admin (política config_escreve). */
+export async function salvarLabelCentral(item, label) {
+  const valor = { ...estado.labelsCentral };
+  if (label) valor[item] = label;
+  else delete valor[item];
+  const { error } = await supabase.from("config_app").upsert(
+    { chave: "central_labels", valor, alterado_em: new Date().toISOString(), alterado_por: estado.eu?.email || "" },
+    { onConflict: "chave" }
+  );
+  if (error) return { ok: false, erro: explicarErro(error) };
+  definir({ labelsCentral: valor });
+  return { ok: true };
 }

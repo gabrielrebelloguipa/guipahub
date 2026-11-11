@@ -80,6 +80,9 @@ export function semente() {
     kanbanMarcaId: "",
     hojeOrdem: ["panorama", "prazos", "atalhos", "prompts"],
     centralAba: "materiais",
+    centralFechadas: {},
+    centralTipo: "",
+    centralLabel: "",
   };
 }
 

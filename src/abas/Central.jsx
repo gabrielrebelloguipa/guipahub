@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEstado, alterar } from "../lib/estado.js";
 import { CATEGORIAS_MATERIAL, GRUPOS_GUIA } from "../lib/constantes.js";
 import Modal, { Confirmar } from "../componentes/Modal.jsx";
 import { buscarArquivo, copiarImagem } from "../lib/arquivos.js";
-import { usePode } from "../lib/permissoes.js";
+import { usePode, usePermissoes, salvarLabelCentral } from "../lib/permissoes.js";
 import { useAuth } from "../lib/useAuth.js";
 import {
   acharPastaNaRaiz,
-  listarFilhos,
   listarMidias,
   baixarBlob,
   ehImagem,
@@ -15,7 +14,7 @@ import {
   extensaoDe,
   miniatura,
   fmtBytes,
-  linkDaPasta,
+  urlPreview,
   linkDeDownload,
 } from "../lib/drive.js";
 import {
@@ -62,43 +61,46 @@ function ErroBanco({ erro }) {
   );
 }
 
-/* ---------- Materiais ---------- */
-
 /* ---------- o que mora no Drive ---------- */
 
-/* Imagens e materiais agora vivem em duas pastas do 07. Design, e quem
-   sobe é quem tem acesso a elas no Drive. O que ainda está no Supabase
-   continua aparecendo até ter uma cópia de mesmo nome lá. */
-const PASTA_IMAGENS = "Imagens de Refer";
-const PASTA_MATERIAIS = "Materiais de Apoio";
+/* Mídias e arquivos vêm de duas pastas do 07. Design. O que foi solto na
+   Central (Supabase) aparece junto, e some quando há no Drive um arquivo
+   de mesmo nome. */
+const PASTAS = ["Imagens de Refer", "Materiais de Apoio"];
 
 const semExt = (n) => String(n || "").replace(/\.[^.]+$/, "").trim();
 const chave = (n) => semExt(n).toLowerCase();
+const ehMidia = (f) => ehImagem(f) || ehVideo(f);
+const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true });
 
-async function lerPasta(trecho, fundo) {
-  const pasta = await acharPastaNaRaiz(trecho);
-  if (!pasta) return null;
-  if (fundo) {
-    const r = await listarMidias(pasta.id);
-    return { pasta, arquivos: r.arquivos.filter((f) => ehImagem(f) || ehVideo(f)), pastas: [] };
+async function lerPastas() {
+  const achadas = (await Promise.all(PASTAS.map((t) => acharPastaNaRaiz(t)))).filter(Boolean);
+  const listas = await Promise.all(achadas.map((p) => listarMidias(p.id)));
+  const vistos = new Set();
+  const arquivos = [];
+  for (const l of listas) {
+    for (const f of l.arquivos) {
+      if (vistos.has(f.id)) continue;
+      vistos.add(f.id);
+      arquivos.push(f);
+    }
   }
-  const r = await listarFilhos(pasta.id);
-  return { pasta, arquivos: r.arquivos, pastas: r.pastas };
+  return arquivos;
 }
 
 function useDriveCentral() {
   const auth = useAuth();
-  const [d, setD] = useState({ carregando: true, erro: "", imagens: null, materiais: null });
+  const [d, setD] = useState({ carregando: true, erro: "", arquivos: [] });
   const semAcesso = auth.expirou || auth.acessoDrive === false;
   useEffect(() => {
     if (semAcesso) {
-      setD({ carregando: false, erro: "", imagens: null, materiais: null });
+      setD({ carregando: false, erro: "", arquivos: [] });
       return;
     }
     let vivo = true;
-    Promise.all([lerPasta(PASTA_IMAGENS, true), lerPasta(PASTA_MATERIAIS, false)])
-      .then(([imagens, materiais]) => vivo && setD({ carregando: false, erro: "", imagens, materiais }))
-      .catch((e) => vivo && setD({ carregando: false, erro: "Drive: " + (e.message || "erro"), imagens: null, materiais: null }));
+    lerPastas()
+      .then((arquivos) => vivo && setD({ carregando: false, erro: "", arquivos }))
+      .catch((e) => vivo && setD({ carregando: false, erro: "Drive: " + (e.message || "erro"), arquivos: [] }));
     return () => {
       vivo = false;
     };
@@ -106,16 +108,7 @@ function useDriveCentral() {
   return d;
 }
 
-/* Um por vez: o navegador recusa vários downloads disparados juntos. */
-async function baixarEmFila(itens, baixar, aoErro) {
-  for (const i of itens) {
-    try {
-      await baixar(i);
-    } catch (e) {
-      aoErro(e.message || "erro");
-    }
-  }
-}
+/* ---------- Materiais ---------- */
 
 function FormMaterial({ inicial, aoFechar }) {
   const novo = !inicial;
@@ -203,6 +196,7 @@ function FormMaterial({ inicial, aoFechar }) {
   );
 }
 
+/* Arquivos que não são imagem nem vídeo: PDF, projeto, zip… */
 function Materiais({ busca, drive }) {
   const central = useCentral();
   const estado = useEstado();
@@ -211,18 +205,13 @@ function Materiais({ busca, drive }) {
   const [criando, setCriando] = useState(false);
   const [excluindo, setExcluindo] = useState(null);
   const [limpando, setLimpando] = useState(false);
-  const [baixando, setBaixando] = useState(false);
   const [erro, setErro] = useState("");
 
-  const noDrive = drive.materiais;
-  const nomesDrive = new Set([
-    ...(noDrive?.arquivos || []).map((f) => chave(f.name)),
-    ...(noDrive?.pastas || []).map((p) => chave(p.nome)),
-  ]);
+  const docs = drive.arquivos.filter((f) => !ehMidia(f));
+  const nomesDrive = new Set(docs.map((f) => chave(f.name)));
   /* Material com arquivo que já tem cópia no Drive sai da lista. */
   const jaNoDrive = (m) => m.caminho && (nomesDrive.has(chave(m.arquivo_nome)) || nomesDrive.has(chave(m.nome)));
   const copias = central.materiais.filter(jaNoDrive);
-  const aMover = central.materiais.filter((m) => m.caminho && !jaNoDrive(m));
   const casa = (txt) => (busca ? txt.toLowerCase().includes(busca.toLowerCase()) : true);
 
   /* O filtro de categoria continua sendo preferência de quem olha, então
@@ -231,13 +220,8 @@ function Materiais({ busca, drive }) {
     .filter((m) => !jaNoDrive(m))
     .filter((m) => (estado.filtroCat ? m.categoria === estado.filtroCat : true))
     .filter((m) => casa(m.nome + " " + (m.notas || "")));
-  const daPasta = estado.filtroCat
-    ? { arquivos: [], pastas: [] }
-    : {
-        pastas: (noDrive?.pastas || []).filter((p) => casa(p.nome)),
-        arquivos: (noDrive?.arquivos || []).filter((f) => casa(f.name)),
-      };
-  const vazio = !lista.length && !daPasta.arquivos.length && !daPasta.pastas.length;
+  const daPasta = estado.filtroCat ? [] : docs.filter((f) => casa(f.name));
+  const vazio = !lista.length && !daPasta.length;
 
   return (
     <>
@@ -265,29 +249,10 @@ function Materiais({ busca, drive }) {
         })}
         {podeFazer("central", "criar") && (
           <div className="chips-fim">
-            {aMover.length > 0 && (
-              <button
-                className="btn sm"
-                type="button"
-                disabled={baixando}
-                onClick={async () => {
-                  setBaixando(true);
-                  await baixarEmFila(aMover, (m) => baixarArquivo(m.caminho, m.arquivo_nome), setErro);
-                  setBaixando(false);
-                }}
-              >
-                {baixando ? "baixando…" : `Baixar do Supabase (${aMover.length})`}
-              </button>
-            )}
             {copias.length > 0 && podeFazer("central", "excluir") && (
               <button className="btn sm ghost danger" type="button" onClick={() => setLimpando(true)}>
                 Apagar cópias antigas ({copias.length})
               </button>
-            )}
-            {noDrive && (
-              <a className="btn sm" href={linkDaPasta(noDrive.pasta.id)} target="_blank" rel="noopener">
-                Pasta no Drive ↗
-              </a>
             )}
             <button className="btn primary sm" type="button" onClick={() => setCriando(true)}>
               ＋ Material
@@ -296,29 +261,13 @@ function Materiais({ busca, drive }) {
         )}
       </div>
 
-      <ErroBanco erro={erro || drive.erro} />
+      <ErroBanco erro={erro} />
 
       {vazio ? (
         <div className="empty">{drive.carregando ? "Carregando…" : "Nenhum material."}</div>
       ) : (
         <div className="list">
-          {daPasta.pastas.map((p) => (
-            <div className="row" key={p.id} style={{ cursor: "default" }}>
-              <div className="bar" style={{ background: "var(--accent)" }} />
-              <div className="body">
-                <div className="ttl">{p.nome}</div>
-                <div className="meta">
-                  <span>Pasta</span>
-                </div>
-              </div>
-              <div className="right">
-                <a className="btn sm" href={linkDaPasta(p.id)} target="_blank" rel="noopener">
-                  Abrir
-                </a>
-              </div>
-            </div>
-          ))}
-          {daPasta.arquivos.map((f) => (
+          {daPasta.map((f) => (
             <div className="row" key={f.id} style={{ cursor: "default" }}>
               <div className="bar" style={{ background: "var(--accent)" }} />
               <div className="body">
@@ -408,7 +357,7 @@ function Materiais({ busca, drive }) {
   );
 }
 
-/* ---------- Imagens GUIPA ---------- */
+/* ---------- Media GUIPA ---------- */
 
 /* Link assinado do bucket privado: a imagem só abre para quem está
    logado com conta da GUIPA, mesmo que alguém copie o endereço. */
@@ -426,15 +375,134 @@ function Miniatura({ caminho, alt, temMini }) {
   return <img src={url} alt={alt} loading="lazy" />;
 }
 
-function ImagensGuipa({ busca, drive }) {
-  const central = useCentral();
+const VISIVEIS = 3; // linhas de mídia antes de a grade rolar
+
+function DetalheMidia({ item, labels, copiando, aoCopiar, aoFechar }) {
   const podeFazer = usePode();
-  const [excluindo, setExcluindo] = useState(null);
+  const podeEditar = podeFazer("central", "editar");
+  const [label, setLabel] = useState(item.label);
+  const [nome, setNome] = useState(item.nome);
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
+  const [erro, setErro] = useState("");
+  const mudou = label.trim() !== item.label || (item.i && nome.trim() && nome.trim() !== item.nome);
+
+  async function salvar() {
+    setSalvando(true);
+    let r = { ok: true };
+    if (label.trim() !== item.label) r = await salvarLabelCentral(item.k, label.trim());
+    if (r.ok && item.i && nome.trim() && nome.trim() !== item.nome) r = await renomearImagem(item.i.id, nome.trim());
+    setSalvando(false);
+    if (!r.ok) return setErro(r.erro);
+    aoFechar();
+  }
+
+  return (
+    <Modal
+      titulo={item.nome}
+      largo
+      aoFechar={aoFechar}
+      acoes={
+        <>
+          {erro && <div className="msg-erro" style={{ marginRight: "auto", marginTop: 0 }}>{erro}</div>}
+          {item.i && podeFazer("central", "excluir") && (
+            <button className="btn ghost danger" type="button" onClick={() => setExcluindo(true)}>
+              Excluir
+            </button>
+          )}
+          {!item.video && (
+            <button className="btn" type="button" disabled={!!copiando} onClick={aoCopiar}>
+              {copiando || "Copiar"}
+            </button>
+          )}
+          {item.f ? (
+            <a className="btn" href={linkDeDownload(item.f)} target="_blank" rel="noopener">
+              Baixar
+            </a>
+          ) : (
+            <button
+              className="btn"
+              type="button"
+              onClick={() => baixarArquivo(item.i.caminho, item.nome + "." + extDe(item.i)).catch((e) => setErro(e.message))}
+            >
+              Baixar
+            </button>
+          )}
+          {podeEditar && (
+            <button className="btn primary" type="button" disabled={salvando || !mudou} onClick={salvar}>
+              {salvando ? "salvando…" : "Salvar"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="midia-grande">
+        {item.f && item.video ? (
+          <iframe src={urlPreview(item.f)} title={item.nome} allow="autoplay; fullscreen" />
+        ) : item.f ? (
+          <img src={miniatura(item.f, 1600)} alt={item.nome} referrerPolicy="no-referrer" />
+        ) : (
+          <Miniatura caminho={item.i.caminho} alt={item.nome} />
+        )}
+      </div>
+      {podeEditar ? (
+        <div className="f-row">
+          {item.i && (
+            <div className="field">
+              <label>Nome</label>
+              <input type="text" value={nome} onChange={(e) => setNome(e.target.value)} />
+            </div>
+          )}
+          <div className="field">
+            <label>Label</label>
+            <input
+              type="text"
+              list="central-labels"
+              value={label}
+              placeholder="template, moto, stand…"
+              onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && mudou && salvar()}
+            />
+            <datalist id="central-labels">
+              {labels.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+      ) : (
+        item.label && <span className="midia-label solta">{item.label}</span>
+      )}
+      {excluindo && (
+        <Confirmar
+          mensagem={`Excluir “${item.nome}”? Some para o time inteiro.`}
+          aoConfirmar={async () => {
+            const r = await excluirImagem(item.i);
+            if (!r.ok) setErro(r.erro);
+            else aoFechar();
+          }}
+          aoFechar={() => setExcluindo(false)}
+        />
+      )}
+    </Modal>
+  );
+}
+
+const extDe = (i) => i.caminho.split(".").pop() || "png";
+
+function Media({ busca, drive }) {
+  const central = useCentral();
+  const estado = useEstado();
+  const { labelsCentral } = usePermissoes();
+  const podeFazer = usePode();
+  const [aberto, setAberto] = useState(null);
   const [aviso, setAviso] = useState("");
   const [enviando, setEnviando] = useState(0);
-  const [renomeando, setRenomeando] = useState(null);
+  const [soltando, setSoltando] = useState(false);
   const [limpando, setLimpando] = useState(false);
-  const [baixando, setBaixando] = useState(false);
+  const [copiando, setCopiando] = useState({});
+  const [teto, setTeto] = useState(0);
+  const grade = useRef(null);
   const podeSubir = podeFazer("central", "criar");
   const faltaMini = central.imagens.some((i) => !central.minis.has(caminhoMini(i.caminho)));
 
@@ -442,11 +510,52 @@ function ImagensGuipa({ busca, drive }) {
     if (podeSubir && faltaMini) completarMiniaturas();
   }, [podeSubir, faltaMini]);
 
+  const doDrive = drive.arquivos.filter(ehMidia);
+  const nomesDrive = new Set(doDrive.map((f) => chave(f.name)));
+  const copias = central.imagens.filter((i) => nomesDrive.has(chave(i.nome)));
+  const rotulos = labelsCentral || {};
+  const itens = [
+    ...doDrive.map((f) => ({ k: "d:" + f.id, nome: semExt(f.name), video: ehVideo(f), f })),
+    ...central.imagens
+      .filter((i) => !nomesDrive.has(chave(i.nome)))
+      .map((i) => ({ k: "s:" + i.id, nome: i.nome, video: false, i })),
+  ]
+    .map((x) => ({ ...x, label: rotulos[x.k] || "" }))
+    .sort(porNome);
+  const labels = [...new Set(itens.map((x) => x.label).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const tipo = estado.centralTipo || "";
+  const label = labels.includes(estado.centralLabel) ? estado.centralLabel : "";
+  const b = (busca || "").toLowerCase();
+  const lista = itens
+    .filter((x) => (tipo === "video" ? x.video : tipo === "imagem" ? !x.video : true))
+    .filter((x) => (label ? x.label === label : true))
+    .filter((x) => (b ? (x.nome + " " + x.label).toLowerCase().includes(b) : true));
+  const atual = aberto && itens.find((x) => x.k === aberto);
+
+  /* A grade rola depois de VISIVEIS linhas, para Guias e medidas não
+     ficar lá no fim da página. A altura vem do primeiro cartão. */
+  useEffect(() => {
+    const el = grade.current;
+    if (!el) return;
+    const medir = () => {
+      const c = el.querySelector(".midia");
+      if (!c) return setTeto(0);
+      const gap = parseFloat(getComputedStyle(el).rowGap) || 14;
+      setTeto(Math.ceil(c.offsetHeight * VISIVEIS + gap * (VISIVEIS - 1)) + 2);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [lista.length]);
+
   async function processar(arquivos) {
     const problemas = [];
     setEnviando(arquivos.length);
     for (const f of arquivos) {
-      if (!/^image\//.test(f.type)) {
+      if (/^video\//.test(f.type)) {
+        problemas.push(`${f.name}: vídeo entra pelo Drive`);
+      } else if (!/^image\//.test(f.type)) {
         problemas.push(`${f.name}: não é imagem`);
       } else if (f.size > LIMITE_BYTES) {
         problemas.push(`${f.name}: passa de 25 MB`);
@@ -460,172 +569,137 @@ function ImagensGuipa({ busca, drive }) {
     setAviso(problemas.join(" · "));
   }
 
-  const [copiando, setCopiando] = useState({});
-
-  async function copiar(id, obter) {
-    setCopiando((c) => ({ ...c, [id]: "copiando…" }));
+  async function copiar(x) {
+    setCopiando((c) => ({ ...c, [x.k]: "copiando…" }));
     try {
-      await copiarImagem(obter);
-      setCopiando((c) => ({ ...c, [id]: "copiada ✓" }));
+      await copiarImagem(x.f ? () => baixarBlob(x.f) : () => baixarImagem(x.i.caminho));
+      setCopiando((c) => ({ ...c, [x.k]: "copiada ✓" }));
     } catch (e) {
       setAviso("Não consegui copiar: " + (e.message || "erro"));
     }
-    setTimeout(() => setCopiando(({ [id]: _, ...resto }) => resto), 1600);
+    setTimeout(() => setCopiando(({ [x.k]: _, ...resto }) => resto), 1600);
   }
 
-  const casa = (txt) => (busca ? txt.toLowerCase().includes(busca.toLowerCase()) : true);
-  const noDrive = drive.imagens;
-  const nomesDrive = new Set((noDrive?.arquivos || []).map((f) => chave(f.name)));
-  const copias = central.imagens.filter((i) => nomesDrive.has(chave(i.nome)));
-  const lista = central.imagens.filter((i) => !nomesDrive.has(chave(i.nome)) && casa(i.nome));
-  const daPasta = (noDrive?.arquivos || []).filter((f) => casa(f.name));
-  const extDe = (i) => i.caminho.split(".").pop() || "png";
+  const soltar = podeSubir
+    ? {
+        onDragOver: (e) => {
+          if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+          e.preventDefault();
+          setSoltando(true);
+        },
+        onDragLeave: (e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setSoltando(false);
+        },
+        onDrop: (e) => {
+          e.preventDefault();
+          setSoltando(false);
+          if (!enviando) processar([...e.dataTransfer.files]);
+        },
+      }
+    : {};
 
   return (
-    <>
-
-      {podeSubir && (
-        <div className="chips">
-          {lista.length > 0 && (
-            <button
-              className="btn sm"
-              type="button"
-              disabled={baixando}
-              onClick={async () => {
-                setBaixando(true);
-                await baixarEmFila(lista, (i) => baixarArquivo(i.caminho, i.nome + "." + extDe(i)), setAviso);
-                setBaixando(false);
-              }}
-            >
-              {baixando ? "baixando…" : `Baixar do Supabase (${lista.length})`}
-            </button>
-          )}
-          {copias.length > 0 && podeFazer("central", "excluir") && (
+    <div className={"midia-zona" + (soltando ? " solta" : "")} {...soltar}>
+      <div className="chips">
+        <select
+          className="filtro-carteira"
+          value={tipo}
+          aria-label="Filtrar por tipo"
+          onChange={(e) => alterar({ centralTipo: e.target.value })}
+        >
+          <option value="">Imagens e vídeos</option>
+          <option value="imagem">Só imagens</option>
+          <option value="video">Só vídeos</option>
+        </select>
+        {labels.length > 0 && (
+          <select
+            className="filtro-carteira"
+            value={label}
+            aria-label="Filtrar por label"
+            onChange={(e) => alterar({ centralLabel: e.target.value })}
+          >
+            <option value="">Todos os labels</option>
+            {labels.map((l) => (
+              <option key={l} value={l}>
+                {l} ({itens.filter((x) => x.label === l).length})
+              </option>
+            ))}
+          </select>
+        )}
+        {podeSubir && copias.length > 0 && podeFazer("central", "excluir") && (
+          <div className="chips-fim">
             <button className="btn sm ghost danger" type="button" onClick={() => setLimpando(true)}>
               Apagar cópias antigas ({copias.length})
             </button>
-          )}
-          {noDrive && (
-            <a className="btn sm" href={linkDaPasta(noDrive.pasta.id)} target="_blank" rel="noopener">
-              Pasta no Drive ↗
-            </a>
-          )}
-          <label className="btn primary sm" style={{ cursor: "pointer" }}>
-            {enviando ? `enviando… (${enviando})` : "＋ Adicionar imagens"}
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              disabled={!!enviando}
-              style={{ display: "none" }}
-              onChange={(e) => {
-                processar([...e.target.files]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
+      {enviando > 0 && <div className="banner">enviando… ({enviando})</div>}
       {aviso && <div className="banner">{aviso}</div>}
       <ErroBanco erro={drive.erro} />
 
-      {!lista.length && !daPasta.length ? (
-        <div className="empty">{drive.carregando ? "Carregando…" : "Nenhuma imagem ainda."}</div>
+      {!lista.length ? (
+        <div className="empty">{drive.carregando ? "Carregando…" : "Nada por aqui."}</div>
       ) : (
-        <div className="grid g-assets">
-          {daPasta.map((f) => (
-            <div className="midia" key={f.id}>
-              <div className="midia-img">
-                <img src={miniatura(f, 400)} alt={f.name} loading="lazy" referrerPolicy="no-referrer" />
-              </div>
-              <div className="midia-nome" title={f.name}>
-                {semExt(f.name)}
-              </div>
-              <div className="midia-acoes">
-                {ehImagem(f) ? (
-                  <button
-                    className="btn sm"
-                    type="button"
-                    disabled={!!copiando[f.id]}
-                    onClick={() => copiar(f.id, () => baixarBlob(f))}
-                  >
-                    {copiando[f.id] || "Copiar"}
-                  </button>
-                ) : (
-                  <a className="btn sm" href={f.webViewLink} target="_blank" rel="noopener">
-                    Abrir
-                  </a>
-                )}
-                <a className="btn sm" href={linkDeDownload(f)} target="_blank" rel="noopener">
-                  Baixar
-                </a>
-              </div>
-            </div>
-          ))}
-          {lista.map((i) => (
-            <div className="midia" key={i.id}>
-              <div className="midia-img">
-                <Miniatura caminho={i.caminho} alt={i.nome} temMini={central.minis.has(caminhoMini(i.caminho))} />
-              </div>
-              {renomeando === i.id ? (
-                <input
-                  type="text"
-                  autoFocus
-                  defaultValue={i.nome}
-                  onBlur={async (e) => {
-                    const v = e.target.value.trim();
-                    setRenomeando(null);
-                    if (v && v !== i.nome) {
-                      const r = await renomearImagem(i.id, v);
-                      if (!r.ok) setAviso(r.erro);
-                    }
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-                />
-              ) : (
-                <div
-                  className="midia-nome"
-                  title={podeFazer("central", "editar") ? "Duplo clique para renomear" : i.nome}
-                  onDoubleClick={() => podeFazer("central", "editar") && setRenomeando(i.id)}
-                >
-                  {i.nome}
+        <div className="midia-rolagem" style={teto ? { maxHeight: teto } : undefined}>
+          <div className="grid g-assets" ref={grade}>
+            {lista.map((x) => (
+              <div className="midia" key={x.k}>
+                <button className="midia-img" type="button" onClick={() => setAberto(x.k)} aria-label={"Abrir " + x.nome}>
+                  {x.f ? (
+                    <img src={miniatura(x.f, 400)} alt={x.nome} loading="lazy" referrerPolicy="no-referrer" />
+                  ) : (
+                    <Miniatura caminho={x.i.caminho} alt={x.nome} temMini={central.minis.has(caminhoMini(x.i.caminho))} />
+                  )}
+                  {x.video && <span className="midia-play">▶</span>}
+                  {x.label && <span className="midia-label">{x.label}</span>}
+                </button>
+                <div className="midia-nome" title={x.nome}>
+                  {x.nome}
                 </div>
-              )}
-              <div className="midia-acoes">
-                <button className="btn sm" type="button" disabled={!!copiando[i.id]} onClick={() => copiar(i.id, () => baixarImagem(i.caminho))}>
-                  {copiando[i.id] || "Copiar"}
-                </button>
-                <button
-                  className="btn sm"
-                  type="button"
-                  onClick={() =>
-                    baixarArquivo(i.caminho, i.nome + "." + extDe(i)).catch((e) =>
-                      setAviso("Não consegui baixar: " + e.message)
-                    )
-                  }
-                >
-                  Baixar
-                </button>
-                {podeFazer("central", "excluir") && (
-                  <button className="btn sm ghost danger" type="button" onClick={() => setExcluindo(i)}>
-                    ✕
-                  </button>
-                )}
+                <div className="midia-acoes">
+                  {x.video ? (
+                    <a className="btn sm" href={x.f.webViewLink} target="_blank" rel="noopener">
+                      Abrir
+                    </a>
+                  ) : (
+                    <button className="btn sm" type="button" disabled={!!copiando[x.k]} onClick={() => copiar(x)}>
+                      {copiando[x.k] || "Copiar"}
+                    </button>
+                  )}
+                  {x.f ? (
+                    <a className="btn sm" href={linkDeDownload(x.f)} target="_blank" rel="noopener">
+                      Baixar
+                    </a>
+                  ) : (
+                    <button
+                      className="btn sm"
+                      type="button"
+                      onClick={() =>
+                        baixarArquivo(x.i.caminho, x.nome + "." + extDe(x.i)).catch((e) =>
+                          setAviso("Não consegui baixar: " + e.message)
+                        )
+                      }
+                    >
+                      Baixar
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
-      {excluindo && (
-        <Confirmar
-          mensagem={`Excluir a imagem “${excluindo.nome}”? Some para o time inteiro.`}
-          aoConfirmar={async () => {
-            const r = await excluirImagem(excluindo);
-            if (!r.ok) setAviso(r.erro);
-          }}
-          aoFechar={() => setExcluindo(null)}
+      {atual && (
+        <DetalheMidia
+          key={atual.k}
+          item={atual}
+          labels={labels}
+          copiando={copiando[atual.k]}
+          aoCopiar={() => copiar(atual)}
+          aoFechar={() => setAberto(null)}
         />
       )}
       {limpando && (
@@ -640,7 +714,7 @@ function ImagensGuipa({ busca, drive }) {
           aoFechar={() => setLimpando(false)}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -961,14 +1035,25 @@ function SobrasDoNavegador() {
    lembrar em qual delas cada coisa estava -- e a Central e consultada no
    meio de outra tarefa, quando ninguem quer navegar. Empilhado, rolar
    resolve, e a busca do topo atravessa as tres de uma vez. */
-function Secao({ titulo, sub, children }) {
+/* Cada seção fecha e abre pela seta; quem fecha o quê é preferência de
+   tela, então fica no estado pessoal. */
+function Secao({ id, titulo, children }) {
+  const estado = useEstado();
+  const fechada = !!(estado.centralFechadas || {})[id];
   return (
-    <section className="secao">
-      <div className="secao-h">
-        <h2>{titulo}</h2>
-        {sub && <span>{sub}</span>}
-      </div>
-      {children}
+    <section className={"secao" + (fechada ? " fechada" : "")}>
+      <button
+        className="secao-h secao-tg"
+        type="button"
+        aria-expanded={!fechada}
+        onClick={() => alterar((e) => ({ centralFechadas: { ...(e.centralFechadas || {}), [id]: !fechada } }))}
+      >
+        <span className="secao-t">{titulo}</span>
+        <svg className="secao-seta" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+          <path d="M5 12.5 10 7.5l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {!fechada && children}
     </section>
   );
 }
@@ -987,15 +1072,15 @@ export default function Central({ busca }) {
       <SobrasDoNavegador />
       <ErroBanco erro={central.erro} />
 
-      <Secao titulo="Materiais">
+      <Secao id="materiais" titulo="Materiais">
         <Materiais busca={busca} drive={drive} />
       </Secao>
 
-      <Secao titulo="Imagens GUIPA">
-        <ImagensGuipa busca={busca} drive={drive} />
+      <Secao id="media" titulo="Media GUIPA">
+        <Media busca={busca} drive={drive} />
       </Secao>
 
-      <Secao titulo="Guias e medidas">
+      <Secao id="guias" titulo="Guias e medidas">
         <Guias busca={busca} />
       </Secao>
     </>

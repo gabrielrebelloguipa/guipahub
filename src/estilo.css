@@ -604,6 +604,23 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .midia-acoes { display: flex; gap: 5px; flex-wrap: wrap; }
+  button.midia-img { display: block; font: inherit; color: inherit; }
+  .midia-label {
+    position: absolute; left: 7px; bottom: 7px; max-width: calc(100% - 14px);
+    padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700;
+    background: var(--accent); color: var(--accent-ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .midia-label.solta { position: static; display: inline-block; margin-top: 12px; font-size: 0.78rem; }
+  .midia-rolagem { overflow-y: auto; padding-right: 4px; }
+  .midia-zona { border-radius: var(--radius); transition: background 0.12s; }
+  .midia-zona.solta { outline: 2px dashed var(--accent); outline-offset: 6px; background: var(--accent-soft); }
+  .midia-grande {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface-2); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px;
+  }
+  .midia-grande img { max-width: 100%; max-height: 60vh; display: block; }
+  .midia-grande iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; }
 
   @media (max-width: 720px) {
     body { overflow: auto; }
@@ -743,11 +760,21 @@
     margin-bottom: 14px; padding-bottom: 9px;
     border-bottom: 1px solid var(--border);
   }
-  .secao-h h2 {
+  .secao-h h2, .secao-h .secao-t {
     margin: 0; font-size: 1.02rem; font-weight: 700;
     letter-spacing: -0.01em; color: var(--text);
   }
   .secao-h span { font-size: 0.8rem; color: var(--muted); }
+  .secao-tg {
+    width: 100%; background: none; border-top: 0; border-left: 0; border-right: 0;
+    font: inherit; color: inherit; text-align: left; cursor: pointer; align-items: center;
+    padding: 0 0 9px; border-radius: 0;
+  }
+  .secao-seta { margin-left: auto; color: var(--text-dim); transition: transform 0.15s; }
+  .secao-tg:hover .secao-seta { color: var(--text); }
+  .secao.fechada .secao-seta { transform: rotate(180deg); }
+  .secao.fechada { margin-bottom: 16px; }
+  .secao.fechada .secao-h { margin-bottom: 0; }
 
   /* ---------- matriz de permissões ---------- */
 
