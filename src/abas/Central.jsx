@@ -541,7 +541,10 @@ function Media({ busca, drive }) {
       const c = el.querySelector(".midia");
       if (!c) return setTeto(0);
       const gap = parseFloat(getComputedStyle(el).rowGap) || 14;
-      setTeto(Math.ceil(c.offsetHeight * VISIVEIS + gap * (VISIVEIS - 1)) + 2);
+      const novo = Math.ceil(c.offsetHeight * VISIVEIS + gap * (VISIVEIS - 1)) + 2;
+      /* Só muda com diferença real: reagir a 1 px fazia a grade e o teto
+         se empurrarem e as imagens piscarem. */
+      setTeto((t) => (Math.abs(t - novo) > 2 ? novo : t));
     };
     medir();
     const ro = new ResizeObserver(medir);
@@ -570,10 +573,10 @@ function Media({ busca, drive }) {
   }
 
   async function copiar(x) {
-    setCopiando((c) => ({ ...c, [x.k]: "copiando…" }));
+    setCopiando((c) => ({ ...c, [x.k]: "···" }));
     try {
       await copiarImagem(x.f ? () => baixarBlob(x.f) : () => baixarImagem(x.i.caminho));
-      setCopiando((c) => ({ ...c, [x.k]: "copiada ✓" }));
+      setCopiando((c) => ({ ...c, [x.k]: "Copiada" }));
     } catch (e) {
       setAviso("Não consegui copiar: " + (e.message || "erro"));
     }
@@ -664,7 +667,7 @@ function Media({ busca, drive }) {
                       Abrir
                     </a>
                   ) : (
-                    <button className="btn sm" type="button" disabled={!!copiando[x.k]} onClick={() => copiar(x)}>
+                    <button className="btn sm midia-copiar" type="button" disabled={!!copiando[x.k]} onClick={() => copiar(x)}>
                       {copiando[x.k] || "Copiar"}
                     </button>
                   )}

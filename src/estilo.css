@@ -612,7 +612,11 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .midia-label.solta { position: static; display: inline-block; margin-top: 12px; font-size: 0.78rem; }
-  .midia-rolagem { overflow-y: auto; padding-right: 4px; }
+  /* A barra de rolagem tem lugar reservado: aparecer e sumir mudava a
+     largura, as colunas e a altura dos cartões, e a grade piscava. */
+  .midia-rolagem { overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
+  .midia-acoes .btn { white-space: nowrap; }
+  .midia-copiar { min-width: 70px; }
   .midia-zona { border-radius: var(--radius); transition: background 0.12s; }
   .midia-zona.solta { outline: 2px dashed var(--accent); outline-offset: 6px; background: var(--accent-soft); }
   .midia-grande {
