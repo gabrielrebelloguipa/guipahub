@@ -1389,30 +1389,46 @@
   .cal-ver-desc { font-size: 0.92rem; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
 
   /* ---- aba 3x ---- */
-  .tx { display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
-  .tx-topo { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-  .tx-pasta { flex: 1; min-width: 260px; margin-bottom: 0; }
+  .tx { display: flex; flex-direction: column; gap: 14px; }
   .tx-solta {
     border: 2px dashed var(--border); border-radius: var(--radius); background: var(--surface);
-    padding: 44px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
-    transition: border-color .12s, background .12s;
+    padding: 54px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    transition: border-color .12s, background .12s, padding .12s;
   }
+  .tx-solta.baixa { padding: 22px 20px; flex-direction: row; justify-content: center; }
   .tx-solta.sobre { border-color: var(--accent); background: var(--accent-soft); }
   .tx-solta-t { font-size: 1.05rem; font-weight: 700; color: var(--text); }
   .tx-aviso { color: var(--danger); font-size: 0.84rem; font-weight: 600; }
   .tx-fora { display: flex; flex-direction: column; gap: 10px; align-items: center; }
   .tx-fora strong { color: var(--text); font-size: 0.95rem; }
   .tx-fora code { font-size: 0.8rem; }
-  .tx-lista { display: flex; flex-direction: column; gap: 10px; }
-  .tx-item {
-    display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: baseline;
-    padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+  .tx-linha { display: flex; align-items: center; gap: 10px; }
+  .tx-conta {
+    margin-right: auto; font-size: 0.82rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-dim);
   }
-  .tx-nome { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tx-estado { font-size: 0.78rem; color: var(--text-dim); font-variant-numeric: tabular-nums; text-align: right; }
-  .tx-item.erro .tx-estado { color: var(--danger); white-space: normal; max-width: 420px; }
-  .tx-item.ok .tx-estado { color: var(--ok); font-weight: 600; }
-  .tx-barra { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .tx-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .tx-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .tx-card.erro { border-color: var(--danger); }
+  /* A tela tem sempre a proporção do 3x (2:1): enquanto converte, o vídeo
+     enviado aparece em pé no meio; pronto, o 3x ocupa a largura toda. O
+     cartão não muda de tamanho na troca. */
+  .tx-tela { position: relative; aspect-ratio: 2 / 1; background: #0b1013; overflow: hidden; }
+  .tx-tela video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .tx-veu {
+    position: absolute; inset: 0; background: rgba(11, 16, 19, 0.62);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  .tx-pct { color: #fdfdfd; font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tx-barra { width: 62%; height: 6px; border-radius: 999px; background: rgba(253, 253, 253, 0.22); overflow: hidden; }
   .tx-barra span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s linear; }
-  .tx-item.ok .tx-barra span { background: var(--ok); }
-  .tx-item.erro .tx-barra span { background: var(--danger); }
+  .tx-pe { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .tx-txt { flex: 1; min-width: 0; }
+  .tx-nome { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx-estado { font-size: 0.78rem; color: var(--text-dim); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tx-card.erro .tx-estado { color: var(--danger); }
+  .tx-card.ok .tx-estado { color: var(--ok); font-weight: 600; }
+  .btn:disabled { opacity: 0.6; cursor: default; }
