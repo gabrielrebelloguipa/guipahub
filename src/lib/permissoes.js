@@ -29,6 +29,9 @@ export const ABAS = [
   { key: "clientes", label: "Imagens", ico: "▧" },
   { key: "prompts", label: "Prompts", ico: "✦" },
   { key: "calculadora", label: "Calculadora", ico: "＄" },
+  /* Só funciona no computador em que o programa local do 3x está aberto;
+     por isso nasce desligada para todo mundo (admin vê sempre). */
+  { key: "tresx", label: "3x", ico: "▥" },
 ];
 
 export const TODAS_AS_CHAVES = ABAS.map((a) => a.key);
@@ -53,6 +56,8 @@ export const AREAS = [
   /* Só "ver": a calculadora não grava nada no banco. A proposta fica no
      navegador de quem monta, e exportar é baixar um arquivo. */
   { key: "calculadora", label: "Calculadora", acoes: ["ver"] },
+  /* Só "ver": quem converte é o programa local; o banco não participa. */
+  { key: "tresx", label: "3x", acoes: ["ver"] },
 ];
 
 export const ROTULO_ACAO = {
@@ -89,6 +94,7 @@ const PERMISSOES_PADRAO_INICIAL = {
   clientes: { ver: true, baixar: true },
   prompts: { ver: false, publicar: false, editar: false, excluir: false },
   calculadora: { ver: true },
+  tresx: { ver: false },
 };
 
 const vazio = () => ({

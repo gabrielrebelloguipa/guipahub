@@ -1387,3 +1387,32 @@
   a.cal-fato-v { color: var(--accent-text); text-decoration: none; }
   a.cal-fato-v:hover { text-decoration: underline; }
   .cal-ver-desc { font-size: 0.92rem; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
+
+  /* ---- aba 3x ---- */
+  .tx { display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
+  .tx-topo { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .tx-pasta { flex: 1; min-width: 260px; margin-bottom: 0; }
+  .tx-solta {
+    border: 2px dashed var(--border); border-radius: var(--radius); background: var(--surface);
+    padding: 44px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    transition: border-color .12s, background .12s;
+  }
+  .tx-solta.sobre { border-color: var(--accent); background: var(--accent-soft); }
+  .tx-solta-t { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+  .tx-aviso { color: var(--danger); font-size: 0.84rem; font-weight: 600; }
+  .tx-fora { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .tx-fora strong { color: var(--text); font-size: 0.95rem; }
+  .tx-fora code { font-size: 0.8rem; }
+  .tx-lista { display: flex; flex-direction: column; gap: 10px; }
+  .tx-item {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: baseline;
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+  }
+  .tx-nome { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx-estado { font-size: 0.78rem; color: var(--text-dim); font-variant-numeric: tabular-nums; text-align: right; }
+  .tx-item.erro .tx-estado { color: var(--danger); white-space: normal; max-width: 420px; }
+  .tx-item.ok .tx-estado { color: var(--ok); font-weight: 600; }
+  .tx-barra { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .tx-barra span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s linear; }
+  .tx-item.ok .tx-barra span { background: var(--ok); }
+  .tx-item.erro .tx-barra span { background: var(--danger); }

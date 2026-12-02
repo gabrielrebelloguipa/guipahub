@@ -13,6 +13,7 @@ const Imagens = lazy(() => import("./abas/Clientes.jsx"));
 const Prompts = lazy(() => import("./abas/Prompts.jsx"));
 const Configuracoes = lazy(() => import("./abas/Configuracoes.jsx"));
 const Calculadora = lazy(() => import("./abas/Calculadora.jsx"));
+const TresX = lazy(() => import("./abas/TresX.jsx"));
 import { useAuth } from "./lib/useAuth.js";
 import { useMenu } from "./lib/menu.js";
 import { restaurarSessao } from "./lib/auth.js";
@@ -39,6 +40,7 @@ const TITULOS = {
   prompts: ["Prompts", ""],
   config: ["Configurações", ""],
   calculadora: ["Calculadora comercial", ""],
+  tresx: ["3x", ""],
 };
 
 /* Fora do componente: o StrictMode roda o efeito duas vezes, e subir os
@@ -163,6 +165,7 @@ export default function App() {
             {secao === "prompts" && <Prompts busca={busca} />}
             {secao === "config" && <Configuracoes />}
             {secao === "calculadora" && <Calculadora />}
+            {secao === "tresx" && <TresX />}
             </Suspense>
           </div>
         </div>
